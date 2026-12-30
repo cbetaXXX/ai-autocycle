@@ -45,8 +45,10 @@ def run_process(
     cwd: str | Path,
     timeout: float,
     env: Mapping[str, str] | None = None,
+    *,
+    input_text: str | None = None,
 ) -> ProcessResult:
-    """Run argv without a shell and kill its process tree on timeout."""
+    """Run argv without a shell, with optional stdin, and clean up on timeout."""
     started = time.monotonic()
     options = {
         "cwd": cwd,
@@ -57,6 +59,8 @@ def run_process(
         "text": True,
         "encoding": "utf-8",
     }
+    if input_text is not None:
+        options["stdin"] = subprocess.PIPE
     if os.name == "nt":
         options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     else:
@@ -65,7 +69,10 @@ def run_process(
 
     timed_out = False
     try:
-        stdout, stderr = process.communicate(timeout=timeout)
+        if input_text is None:
+            stdout, stderr = process.communicate(timeout=timeout)
+        else:
+            stdout, stderr = process.communicate(input=input_text, timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
         _kill_process_tree(process)
@@ -110,7 +117,7 @@ def run_opencode(
     timeout: float,
     env: Mapping[str, str] | None = None,
 ) -> ProcessResult:
-    """Run OpenCode with at most three attempts and classified failures."""
+    """Send the prompt via stdin with at most three classified attempts."""
     argv = [
         binary,
         "run",
@@ -119,11 +126,10 @@ def run_opencode(
         "--auto",
         "--model",
         model,
-        prompt,
     ]
     for attempt in range(3):
         try:
-            result = run_process(argv, cwd, timeout, env=env)
+            result = run_process(argv, cwd, timeout, env=env, input_text=prompt)
         except subprocess.TimeoutExpired as error:
             result = ProcessResult(
                 stdout="",

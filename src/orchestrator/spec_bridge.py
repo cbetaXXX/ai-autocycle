@@ -61,19 +61,29 @@ def _read_utf8(path: Path) -> str:
 
 def _parse_lines(lines: list[str]) -> list[Task]:
     tasks = []
+    seen_ids: dict[str, int] = {}
     for line_index, line in enumerate(lines):
         match = _TASK_RE.match(line.rstrip("\r\n"))
         if match is None:
             continue
-        title = match.group("title") or ""
-        id_match = _TASK_ID_RE.search(title)
+        title = (match.group("title") or "").strip()
         line_number = line_index + 1
+        if not title:
+            raise ValueError(f"Task title is empty at line {line_number}")
+        id_match = _TASK_ID_RE.search(title)
+        task_id = id_match.group(0) if id_match else f"task-{line_number}"
+        if task_id in seen_ids:
+            raise ValueError(
+                f"Duplicate task ID {task_id} at lines "
+                f"{seen_ids[task_id]} and {line_number}"
+            )
+        seen_ids[task_id] = line_number
         tasks.append(
             Task(
-                id=id_match.group(0) if id_match else f"task-{line_number}",
+                id=task_id,
                 line_index=line_index,
                 line_number=line_number,
-                title=title.strip(),
+                title=title,
                 checked=match.group("state") == "x",
             )
         )
