@@ -1,6 +1,8 @@
 """Tests for the dependency-free subprocess runner."""
 
 import subprocess
+import sys
+import time
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -50,14 +52,19 @@ class RunProcessTests(unittest.TestCase):
         self.assertNotIn("stdin", popen.call_args.kwargs)
         process.communicate.assert_called_once_with(timeout=5)
 
-    def test_text_input_is_piped_to_stdin(self):
+    def test_text_input_is_redirected_through_temporary_file(self):
         process = Mock()
         process.communicate.return_value = ("stdout", "stderr")
         process.returncode = 0
+        stdin_data = []
+
+        def launch(argv, **kwargs):
+            stdin_data.append(kwargs["stdin"].read())
+            return process
 
         with (
             patch.object(runner.os, "name", "posix"),
-            patch.object(runner.subprocess, "Popen", return_value=process) as popen,
+            patch.object(runner.subprocess, "Popen", side_effect=launch) as popen,
             patch.object(runner.time, "monotonic", side_effect=[10.0, 10.25]),
         ):
             result = runner.run_process(
@@ -65,10 +72,22 @@ class RunProcessTests(unittest.TestCase):
             )
 
         self.assertEqual(result.stdout, "stdout")
-        self.assertIs(popen.call_args.kwargs["stdin"], runner.subprocess.PIPE)
-        process.communicate.assert_called_once_with(
-            input="prompt from stdin", timeout=5
+        self.assertEqual(stdin_data, [b"prompt from stdin"])
+        self.assertTrue(popen.call_args.kwargs["stdin"].closed)
+        process.communicate.assert_called_once_with(timeout=5)
+
+    def test_large_stdin_input_respects_timeout_when_child_does_not_read(self):
+        started = time.monotonic()
+        result = runner.run_process(
+            [sys.executable, "-c", "import time; time.sleep(3)"],
+            ".",
+            0.1,
+            input_text="x" * (2 * 1024 * 1024),
         )
+        elapsed = time.monotonic() - started
+
+        self.assertTrue(result.timed_out)
+        self.assertLess(elapsed, 2.0)
 
     def test_nonzero_exit_is_returned_without_raising(self):
         process = Mock()

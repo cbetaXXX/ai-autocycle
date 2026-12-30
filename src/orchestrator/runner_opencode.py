@@ -6,7 +6,9 @@ import os
 import re
 import signal
 import subprocess
+import tempfile
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Mapping
@@ -59,32 +61,38 @@ def run_process(
         "text": True,
         "encoding": "utf-8",
     }
-    if input_text is not None:
-        options["stdin"] = subprocess.PIPE
-    if os.name == "nt":
-        options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    else:
-        options["start_new_session"] = True
-    process = subprocess.Popen(argv, **options)
-
-    timed_out = False
-    try:
-        if input_text is None:
-            stdout, stderr = process.communicate(timeout=timeout)
-        else:
-            stdout, stderr = process.communicate(input=input_text, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        _kill_process_tree(process)
-        stdout, stderr = process.communicate()
-
-    return ProcessResult(
-        stdout=stdout,
-        stderr=stderr,
-        returncode=process.returncode,
-        duration=time.monotonic() - started,
-        timed_out=timed_out,
+    # A regular file avoids Windows pipe writes escaping communicate's timeout.
+    input_context = (
+        tempfile.TemporaryFile() if input_text is not None else nullcontext()
     )
+    with input_context as stdin:
+        if input_text is not None:
+            stdin.write(input_text.encode("utf-8"))
+            stdin.seek(0)
+            options["stdin"] = stdin
+        if os.name == "nt":
+            options["creationflags"] = getattr(
+                subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+            )
+        else:
+            options["start_new_session"] = True
+        process = subprocess.Popen(argv, **options)
+
+        timed_out = False
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            _kill_process_tree(process)
+            stdout, stderr = process.communicate()
+
+        return ProcessResult(
+            stdout=stdout,
+            stderr=stderr,
+            returncode=process.returncode,
+            duration=time.monotonic() - started,
+            timed_out=timed_out,
+        )
 
 
 def _failure_reason(result: ProcessResult) -> str | None:
