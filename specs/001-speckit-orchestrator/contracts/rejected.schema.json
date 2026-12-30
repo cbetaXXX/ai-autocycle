@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/speckit-orchestrator/rejected.schema.json",
+  "title": "RejectedQueue",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "task_id",
+      "verdict",
+      "reason",
+      "again_count",
+      "denied_count",
+      "timestamp",
+      "diff",
+      "gate_log",
+      "last_prompt"
+    ],
+    "properties": {
+      "task_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "verdict": {
+        "const": "denied"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1
+      },
+      "again_count": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "denied_count": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "diff": {
+        "type": "string"
+      },
+      "gate_log": {
+        "type": "string"
+      },
+      "last_prompt": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "models": {
+    "router": "provider/router-model"
+  },
+  "routes": {
+    "executor-default": "provider/executor-model",
+    "reviewer-default": "provider/reviewer-model"
+  },
+  "limits": {
+    "max_again": 3,
+    "max_denied": 2
+  },
+  "dependencies": {
+    "approved": []
+  },
+  "gates": {
+    "audio_domain": {
+      "enabled": false,
+      "markers": []
+    }
+  },
+  "timeout_seconds": 1800,
+  "opencode_bin": "opencode",
+  "worktree": {
+    "base_ref": "HEAD",
+    "path": null,
+    "branch": null
+  },
+  "state_dir": ".speckit-orchestrator"
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/speckit-orchestrator/router.schema.json",
+  "title": "RouterDecision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "executor",
+    "reviewer",
+    "gate",
+    "scope_files",
+    "max_again",
+    "max_denied"
+  ],
+  "properties": {
+    "executor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Обязательный ключ маршрута executor из config.json routes; fallback отсутствует"
+    },
+    "reviewer": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Обязательный ключ маршрута reviewer из config.json routes; fallback отсутствует"
+    },
+    "gate": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "Непустой массив непустых argv-массивов; каждый argv запускается без shell, первый элемент — исполняемый файл/команда; строковые команды запрещены"
+    },
+    "scope_files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+      },
+      "description": "Относительные POSIX-пути или glob-шаблоны без .. и абсолютных путей"
+    },
+    "max_again": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Только сужает глобальный limits.max_again из config/CLI и ранее зафиксированный эффективный лимит задачи; увеличение запрещено"
+    },
+    "max_denied": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Только сужает глобальный limits.max_denied из config/CLI и ранее зафиксированный эффективный лимит задачи; увеличение запрещено"
+    }
+  }
+}

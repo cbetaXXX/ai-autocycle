@@ -1,0 +1,5 @@
+.speckit-orchestrator/
+.env
+__pycache__/
+*.pyc
+.venv/

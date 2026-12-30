@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "speckit-orchestrator"
+version = "0.1.0"
+description = "Batch execution of spec-kit tasks through OpenCode"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+speckit-orchestrator = "orchestrator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/speckit-orchestrator/reviewer.schema.json",
+  "title": "ReviewerDecision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict",
+    "fix_prompt",
+    "reason"
+  ],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "again",
+        "denied"
+      ]
+    },
+    "fix_prompt": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "again"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "fix_prompt": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "fix_prompt": {
+            "type": "string",
+            "maxLength": 0
+          }
+        }
+      }
+    }
+  ]
+}
