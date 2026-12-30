@@ -7,7 +7,7 @@ import os
 import re
 import tempfile
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 from .schemas import parse_json_object, validate_rejected, validate_state
@@ -38,10 +38,30 @@ def save_state(path: str | Path, state: Any) -> None:
     _atomic_write_json(Path(path), state)
 
 
+def _is_absolute(value: str) -> bool:
+    return bool(PurePosixPath(value).is_absolute() or PureWindowsPath(value).root)
+
+
+def _normalize_legacy_paths(data: Any) -> Any:
+    """Resolve schema-v1 relative input paths without rewriting the source."""
+    if type(data) is not dict:
+        return data
+    repo_root = data.get("repo_root")
+    if type(repo_root) is not str or not _is_absolute(repo_root):
+        return data
+    normalized = dict(data)
+    for field in ("tasks_path", "config_path", "constitution_path"):
+        value = data.get(field)
+        if type(value) is str and value.strip() and not _is_absolute(value):
+            normalized[field] = str((Path(repo_root) / value).resolve())
+    return normalized
+
+
 def load_state(path: str | Path) -> dict[str, Any]:
     """Load and validate state.json without modifying the source file."""
     state_path = Path(path)
-    return validate_state(parse_json_object(state_path.read_text(encoding="utf-8")))
+    data = parse_json_object(state_path.read_text(encoding="utf-8"))
+    return validate_state(_normalize_legacy_paths(data))
 
 
 def load_rejected(path: str | Path) -> list[dict[str, Any]]:

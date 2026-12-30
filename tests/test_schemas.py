@@ -576,6 +576,9 @@ class StateTests(SchemaTestCase):
             ("finished_at", "2026-12-30T13:00:00+03:00", "finished_at"),
             ("repo_root", "repo", "repo_root"),
             ("worktree_path", "worktree", "worktree_path"),
+            ("tasks_path", "tasks.md", "tasks_path"),
+            ("config_path", "config.json", "config_path"),
+            ("constitution_path", "constitution.md", "constitution_path"),
             ("stop_file", "STOP", "stop_file"),
         )
         for field, value, path in cases:

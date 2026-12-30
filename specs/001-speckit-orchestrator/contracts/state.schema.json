@@ -82,15 +82,18 @@
     },
     "tasks_path": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "Нормализованный абсолютный путь к tasks.md"
     },
     "config_path": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "Нормализованный абсолютный путь к config.json"
     },
     "constitution_path": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "Нормализованный абсолютный путь к constitution.md"
     },
     "stop_file": {
       "type": "string",

@@ -72,9 +72,9 @@ class CliTests(unittest.TestCase):
             "repo_root": str(self.repo),
             "worktree_path": str(self.repo / "worktree"),
             "branch": "speckit-orchestrator/test",
-            "tasks_path": "tasks.md",
-            "config_path": "config.json",
-            "constitution_path": ".specify/memory/constitution.md",
+            "tasks_path": str(self.tasks),
+            "config_path": str(self.config),
+            "constitution_path": str(self.constitution),
             "stop_file": str(self.repo / "STOP"),
             "run_options": {
                 "max_tasks": 2,
@@ -257,7 +257,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0, stderr)
         self.assertIn("No unchecked tasks selected.", stdout)
         self.assertFalse(self.state_dir.exists())
-    def test_run_creates_worktree_and_valid_initial_state_from_subdirectory(self):
+    def test_run_and_status_from_subdirectory_use_repository_paths(self):
         subdirectory = self.repo / "nested" / "deeper"
         subdirectory.mkdir(parents=True)
         original_head = run_git(self.repo, "rev-parse", "HEAD").stdout.strip()
@@ -291,6 +291,10 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("T003", state["tasks"])
         self.assertFalse((self.state_dir / "rejected.json").exists())
         self.assertFalse((self.state_dir / "RUN_REPORT.md").exists())
+        status_code, status_stdout, status_stderr = self.invoke(["status"], cwd=subdirectory)
+        self.assertEqual((status_code, status_stderr), (0, ""))
+        self.assertIn(f"Run ID: {state['run_id']}", status_stdout)
+        self.assertFalse((subdirectory / ".speckit-orchestrator").exists())
     def test_run_custom_worktree_settings_are_applied(self):
         self.write_config(
             worktree={"base_ref": "HEAD", "path": "custom-worktree", "branch": "custom-branch"}
@@ -354,12 +358,17 @@ class CliTests(unittest.TestCase):
                 path.unlink()
     def test_run_without_unchecked_tasks_returns_zero_without_worktree(self):
         self.tasks.write_text("- [x] T001 Done\n", encoding="utf-8")
-        with patch.object(cli, "create_worktree") as create:
+        with patch.object(cli, "create_worktree") as create, patch.object(cli, "run_opencode") as opencode:
             code, stdout, stderr = self.invoke(self.run_arguments())
         self.assertEqual(code, 0, stderr)
         self.assertIn("No unchecked tasks selected.", stdout)
-        create.assert_not_called()
-        self.assertFalse(self.state_dir.exists())
+        self.assertEqual((create.call_count, opencode.call_count), (0, 0))
+        state = load_state(self.state_dir / "state.json")
+        self.assertEqual((state["status"], state["exit_code"], state["tasks"]), ("completed", 0, {}))
+        self.assertFalse(Path(state["worktree_path"]).exists())
+        report = (self.state_dir / "RUN_REPORT.md").read_text(encoding="utf-8")
+        for expected in ("**Status:** completed", "No tasks selected."):
+            self.assertIn(expected, report)
     def test_main_rejects_unknown_invocation(self):
         with self.assertRaises(SystemExit) as caught:
             self.invoke(["unknown"])
@@ -774,8 +783,12 @@ class TaskFlowTests(unittest.TestCase):
         self.assertEqual(code, 0, stderr)
         self.assertIn("No unchecked tasks selected", stdout)
         runner.assert_not_called()
-        self.assertFalse((self.state_dir / "state.json").exists())
-        self.state_dir.mkdir()
+        self.assertEqual((self.state["status"], self.state["exit_code"]), ("completed", 0))
+        self.assertEqual(self.state["tasks"], {})
+        self.assertFalse(Path(self.state["worktree_path"]).exists())
+        report = (self.state_dir / "RUN_REPORT.md").read_text(encoding="utf-8")
+        self.assertIn("**Status:** completed", report)
+        self.assertIn("No tasks selected.", report)
         path = self.state_dir / "rejected.json"
         path.write_text("[{broken", encoding="utf-8")
         code, _, _ = self.invoke(self.retry_arguments())

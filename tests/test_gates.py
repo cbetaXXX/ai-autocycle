@@ -282,6 +282,25 @@ class DependencyTests(unittest.TestCase):
                 diff = manifest_diff(path, lines)
                 check_dependencies(diff, make_config(approved=[package]), "Update manifests")
 
+    def test_existing_multiline_pyproject_dependencies_track_diff_context(self):
+        diff = (
+            "diff --git a/pyproject.toml b/pyproject.toml\n"
+            "--- a/pyproject.toml\n"
+            "+++ b/pyproject.toml\n"
+            "@@ -1,4 +1,5 @@\n"
+            " [project]\n"
+            " dependencies = [\n"
+            "     'requests[socks]>=2',\n"
+            "+    'Demo_Pkg>=1',\n"
+            " ]\n"
+        )
+        self.assert_reason(
+            "unapproved_dependency",
+            lambda: check_dependencies(diff, make_config(), "Update HTTP client"),
+        )
+        check_dependencies(diff, make_config(), "Add Demo_Pkg explicitly")
+        check_dependencies(diff, make_config(approved=["demo-pkg"]), "Update HTTP client")
+
     def test_task_text_can_explicitly_allow_normalized_packages(self):
         python = manifest_diff(
             "pyproject.toml", ["[project]", "dependencies = ['Demo_Pkg>=1']"]

@@ -14,10 +14,12 @@ gates → reviewer, коммитит только `approved`-задачи вме
 `tasks.md`, а для `denied`/ошибок сохраняет доказательства в `rejected.json`,
 `state.json` и `RUN_REPORT.md`.
 
-Реализация намеренно плоская: шесть модулей из запроса пользователя, стандартная
+Реализация намеренно плоская: профильные модули без подпакетов, стандартная
 библиотека Python, без сервисного слоя, DI-контейнеров, плагинов и
-дополнительных абстракций. Внешние зависимости — только уже установленные `git`
-и `opencode` CLI; секреты читаются исключительно из переменных окружения.
+дополнительных абстракций. Приватные хелперы вынесены в `cli_support.py`,
+`dependencies.py` и `schema_primitives.py`, чтобы соблюсти цель ≤ 500 строк без
+изменения публичных импортов. Внешние зависимости — только уже установленные
+`git` и `opencode` CLI; секреты читаются исключительно из переменных окружения.
 
 **Важное расхождение по лицензии**: в запросе на план указано `LICENSE (MIT)`, но
 действующий `LICENSE` репозитория — GPL-3.0, и конституция проекта требует
@@ -40,9 +42,10 @@ GPL-3.0. Этот план сохраняет `LICENSE` без изменени�
 `RUN_REPORT.md`; рабочая копия задач — `tasks.md` внутри `git worktree`.
 Базы данных и внешнего хранилища нет.
 
-**Testing**: `python -m unittest discover -s tests -v`. 7 тестовых модулей,
-включая `tests/test_state_machine.py`: unit-тесты с моками CLI/процессов и
-интеграционные сценарии на временных git-репозиториях и временных worktree.
+**Testing**: `python -m unittest discover -s tests -v`. 8 тестовых модулей,
+включая `tests/test_state_machine.py` и `tests/test_regressions.py`: unit-тесты
+с моками CLI/процессов, интеграционные сценарии на временных git-репозиториях и
+регрессии контрактов, документации и бюджетов размера.
 
 **Target Platform**: кроссплатформенный CLI (Linux, macOS, Windows) при
 установленных `git` и `opencode`; корректное завершение дерева процессов на
@@ -60,9 +63,9 @@ POSIX и Windows.
 вызов OpenCode и каждую gate-команду; отсутствие правил аудио-проекта; GPL-3.0.
 
 **Scale/Scope**: один репозиторий, один активный worktree прогона,
-последовательная обработка задач; 6 модулей в `src/orchestrator/`, 7 тестовых
-модулей в `tests/` (включая `tests/test_state_machine.py`), пример конфигурации
-и README.
+последовательная обработка задач; 9 профильных модулей в `src/orchestrator/`,
+8 тестовых модулей в `tests/` (включая `tests/test_state_machine.py` и
+`tests/test_regressions.py`), пример конфигурации и README.
 
 ## Constitution Check
 
@@ -74,13 +77,13 @@ POSIX и Windows.
 |---|---|---|
 | Отдельный Python CLI, задачи из `tasks.md`, 3 роли, изолированный `git worktree` | `cli.py` + `runner_opencode.py` + worktree-хелперы в `gates.py`; задачи только из `spec_bridge.py` | PASS |
 | Изменения только в `scope_files`, откат при нарушении | `gates.py` проверяет staged diff относительно базовой точки; `denied` вызывает `git reset --hard` + `git clean -fd`; gate-команды исполняются только как argv без shell | PASS |
-| Без самовольных зависимостей | Только stdlib; внешние `git`/`opencode` уже требуются условиями задачи; `gates.py` извлекает новые пакеты из списка manifest-файлов, нормализует имена и сверяет с `dependencies.approved` + текстом задачи, иначе `unapproved_dependency` | PASS |
+| Без самовольных зависимостей | Только stdlib; внешние `git`/`opencode` уже требуются условиями задачи; `dependencies.py` извлекает и сверяет новые пакеты с `dependencies.approved` + текстом задачи, а `gates.py` выдаёт `unapproved_dependency` | PASS |
 | Секреты только через env | `config.json` без секретов; `.env.example` без значений; добавлен gate-сканер секретов в diff | PASS |
 | Нет правил аудио-проекта | В коде и тестах аудио-домен не зашит; `gates.py` содержит только опциональный гейт `gates.audio_domain` (по умолчанию `enabled: false`), маркеры передаются через конфиг/фикстуры | PASS |
 | Вердикты только `approved`/`again`/`denied` | `schemas.py` валидирует reviewer JSON со строгим полем `verdict`; поле `status` запрещено; невалидный ответ → `denied`/`invalid_review` | PASS |
 | Лимиты `max_again`/`max_denied`, `rejected.json` | `config.json`/CLI задают глобальные лимиты до старта; router только сужает их; главный цикл в `cli.py` ведёт накопительные счётчики; `state_store.py` атомарно добавляет записи с diff, gate_log, last_prompt | PASS |
 | Обязательные тесты | `test_spec_bridge.py`, `test_schemas.py`, `test_gates.py`, `test_runner_opencode.py`, `test_state_store.py`, `test_cli_flow.py`, `test_state_machine.py` покрывают все обязательные группы, включая лимиты, router invalid JSON, STOP из подкаталога и внутреннее исключение | PASS |
-| Лимит файла 500–800 строк | Бюджет модулей: `cli.py` ≤ 550, `schemas.py` ≤ 400, `gates.py` ≤ 350, остальные ≤ 250; жёсткий максимум 800 | PASS |
+| Лимит файла 500–800 строк | `cli.py`, `schemas.py`, `gates.py` разгружены до цели ≤ 500; профильные хелперы также ≤ 500; жёсткий максимум 800 проверяется регрессионным тестом | PASS |
 | GPL-3.0 | `LICENSE` остаётся GPL-3.0; запрос MIT не выполняется без поправки конституции | PASS |
 
 Нарушений, требующих обоснования в Complexity Tracking, нет.
@@ -125,10 +128,13 @@ src/
 └── orchestrator/
     ├── __init__.py                # Версия пакета
     ├── __main__.py                # python -m orchestrator → cli.main()
-    ├── cli.py                     # argparse, run/status/retry-rejected, главный цикл задач
+    ├── cli.py                     # run/status/retry-rejected, главный цикл задач
+    ├── cli_support.py             # argparse, пути, status и начальный RunState
     ├── spec_bridge.py             # tasks.md: парсинг, обновление [x], выжимка constitution.md
-    ├── schemas.py                 # Строгая валидация router/reviewer/state/rejected/config
+    ├── schemas.py                 # Модели и валидаторы router/reviewer/state/rejected/config
+    ├── schema_primitives.py       # Общие строгие JSON-примитивы и SchemaError
     ├── runner_opencode.py         # subprocess-раннер, таймаут, дерево процессов, retry 429
+    ├── dependencies.py            # Детерминированный разбор manifest/lock-файлов
     ├── gates.py                   # worktree/commit/rollback, scope check, gate-команды
     └── state_store.py             # Атомарные state.json, rejected.json, RUN_REPORT.md
 tests/
@@ -139,32 +145,39 @@ tests/
 ├── test_gates.py
 ├── test_state_store.py
 ├── test_cli_flow.py
-└── test_state_machine.py          # Отдельные unit-тесты конечного автомата и лимитов
+├── test_state_machine.py          # Отдельные unit-тесты конечного автомата и лимитов
+└── test_regressions.py            # Пути, чек-лист, worktree docs и размер модулей
 ```
 
 **Structure Decision**: выбран single-project `src/`-layout. Все модули лежат
 непосредственно в `src/orchestrator/`; подпакетов, слоёв `domain/application/
 infrastructure`, интерфейсов и реестров нет. `gates.py` содержит git-хелперы
-(worktree, staged diff, rollback, commit) и запуск gate-команд, потому что это
-единый набор жёстких проверок вокруг одной задачи. `runner_opencode.py`
-предоставляет один низкоуровневый `run_process`, который используют и OpenCode,
-и gate-команды, и git-вызовы, чтобы таймаут и завершение дерева процессов были
-реализованы в одном месте.
+(worktree, staged diff, rollback, commit) и запуск gate-команд, а формат-specific
+разбор зависимостей находится в `dependencies.py`. `cli_support.py` и
+`schema_primitives.py` содержат только приватные хелперы соответствующих
+контрактов; `cli.py`, `gates.py` и `schemas.py` сохраняют прежние публичные
+импорты. `runner_opencode.py` предоставляет один низкоуровневый `run_process`,
+который используют и OpenCode, и gate-команды, и git-вызовы, чтобы таймаут и
+завершение дерева процессов были реализованы в одном месте.
 
 ### Module Responsibilities and Size Budget
 
 | Файл | Ответственность | Бюджет строк |
 |---|---|---|
-| `cli.py` | Парсинг аргументов, `run`/`status`/`retry-rejected`, выбор задач, главный цикл, STOP-check, обработка вердиктов, коды возврата | ≤ 550 |
-| `spec_bridge.py` | `Task`, парсинг `- [ ]`/`- [x]`, сохранение порядка/переводов строк, замена только нужного маркера, детерминированная выжимка конституции | ≤ 220 |
-| `schemas.py` | `RouterDecision`, `ReviewerDecision`, `Config`, `SchemaError`, строгие валидаторы JSON, парсинг только «сырого» JSON | ≤ 400 |
+| `cli.py` | `run`/`retry-rejected`, выбор задач, главный цикл, STOP-check, обработка вердиктов, коды возврата | ≤ 500 |
+| `cli_support.py` | Парсинг аргументов, нормализация путей, read-only `status`, начальный `RunState`, redaction | ≤ 300 |
+| `spec_bridge.py` | `Task`, парсинг `- [ ]`/`- [x]`, сохранение порядка/переводов строк, замена только нужного маркера, детерминированная выжимка конституции | ≤ 250 |
+| `schemas.py` | `RouterDecision`, `ReviewerDecision`, `Config`, строгие валидаторы контрактов | ≤ 450 |
+| `schema_primitives.py` | `SchemaError`, общие проверки типов/ключей/путей, парсинг только «сырого» JSON | ≤ 250 |
 | `runner_opencode.py` | `ProcessResult`, `run_process`, `run_opencode`, таймаут, kill tree, классификация 429/таймаута/падения, 3 попытки | ≤ 260 |
-| `gates.py` | `create_worktree`, `stage_all`, `staged_paths`, `staged_diff`, `check_scope`, `run_gate_commands`, `rollback`, `commit_task`, проверка секретов/лимита строк | ≤ 350 |
+| `dependencies.py` | Извлечение и нормализация пакетов из всех поддерживаемых manifest/lock-форматов | ≤ 350 |
+| `gates.py` | `create_worktree`, staging, scope/secrets/line-limit, `run_gate_commands`, rollback/commit, единый gate-пайплайн | ≤ 400 |
 | `state_store.py` | Атомарная запись, валидация существующих файлов, `append_rejected`, рендер `RUN_REPORT.md` | ≤ 260 |
-| `tests/*.py` | Обязательные unit/integration-сценарии | без жёсткого лимита |
+| `tests/*.py` | Обязательные unit/integration/regression-сценарии | без жёсткого лимита |
 
-Если модуль приближается к 500 строкам, сначала выносится приватная функция в
-уже существующий профильный модуль; новые модули-обёртки не создаются.
+Если модуль приближается к 500 строкам, приватные хелперы выносятся в профильный
+модуль без смены публичных импортов. Жёсткий предел 800 и цель 500 для трёх
+исходно превышенных модулей закреплены в `tests/test_regressions.py`.
 
 ## Implementation Plan
 
@@ -188,7 +201,9 @@ infrastructure`, интерфейсов и реестров нет. `gates.py` �
      обоснования, сохраняя все `NON-NEGOTIABLE`-правила, запреты, лимиты и
      governance; если обязательные правила не извлечены — ошибка входа.
 
-3. **`schemas.py` и контракты**
+3. **`schemas.py`, `schema_primitives.py` и контракты**
+   - Общие примитивы валидации вынесены в `schema_primitives.py`; публичные
+     `SchemaError` и `parse_json_object` по-прежнему импортируются из `schemas.py`.
    - Строгие валидаторы без внешних библиотек: точный набор ключей, типы
      (`bool` не считается `int`), `enum`, `minLength`, `minimum`, запрет
      `NaN`/`Infinity` при `json.loads`.
@@ -211,21 +226,26 @@ infrastructure`, интерфейсов и реестров нет. `gates.py` �
      при `approved`/`denied`; поле `status` запрещено.
    - `validate_state`, `validate_rejected`, `validate_config` используются перед
      записью и при чтении существующих файлов; `RunState.run_options` хранит
-     глобальные `max_again`/`max_denied`.
+     глобальные `max_again`/`max_denied`. Все шесть path-полей state
+     (`repo_root`, `worktree_path`, `tasks_path`, `config_path`,
+     `constitution_path`, `stop_file`) обязаны быть абсолютными.
 
 4. **`runner_opencode.py`**
    - `run_process(argv, cwd, timeout, env=None)` запускает процесс без `shell=True`,
      захватывает stdout/stderr, при таймауте завершает дерево процессов
      (`start_new_session` + `killpg` на POSIX; `taskkill /T /F` на Windows).
    - `run_opencode(binary, model, prompt, cwd, timeout)` вызывает
-     `opencode run --standalone --archived --auto --model <model> <prompt>`.
+     `opencode run --standalone --archived --auto --model <model>` и передаёт
+     prompt через stdin, не помещая его в лимитированную командную строку.
    - Классификация: `429`/`rate limit` по выводу/коду, `timeout`,
      `opencode_crash`; всего не более 3 попыток; экспоненциальная задержка,
      `Retry-After` учитывается, если присутствует.
    - Возвращается `ProcessResult`; решение об остановке/откате принимает
      `cli.py`, а не раннер.
 
-5. **`gates.py`**
+5. **`gates.py` и `dependencies.py`**
+   - `dependencies.py` инкапсулирует формат-specific разбор манифестов;
+     `gates.check_dependencies` сохраняет прежний API и `GateViolation`.
    - `create_worktree(repo_root, path, branch, base_ref)` через
      `git worktree add -b`; существующие path/branch — ошибка до изменений.
    - После работы executor: `git add -A`; `staged_paths(baseline)` через
@@ -271,17 +291,25 @@ infrastructure`, интерфейсов и реестров нет. `gates.py` �
    - Атомарная запись: временный файл в том же каталоге, `flush` + `fsync`,
      `os.replace`; при ошибке временный файл удаляется.
    - `load_state` / `load_rejected` валидируют существующие файлы; повреждённый
-     JSON — ошибка запуска без перезаписи.
+     JSON — ошибка запуска без перезаписи. `load_state` дополнительно разрешает
+     относительные входные пути старого state v1 от `repo_root` только в памяти,
+     сохраняя read-only поведение `status` и совместимость следующего запуска.
    - `append_rejected(entry)` читает массив, добавляет запись, валидирует и
      атомарно заменяет файл.
    - `write_report(state, rejected)` рендерит `RUN_REPORT.md` с итоговым
      статусом, временем, таблицей задач, коммитами, причинами и ссылками на
      отказы.
 
-7. **`cli.py`: команды и главный цикл**
+7. **`cli.py` и `cli_support.py`: команды и главный цикл**
+   - `cli_support.py` содержит argparse, разрешение входных путей, read-only
+     `status`, redaction и создание начального state; входные пути сохраняются
+     нормализованными абсолютными и без изменений попадают в report/JSON.
    - `run`: валидация входов и глобальных лимитов `limits`/CLI (CLI имеет
      приоритет) → dry-run (план в stdout, без записи) → проверка существующих
-     state/rejected → создание worktree → цикл задач.
+     state/rejected → создание worktree только при наличии выбранных задач →
+     цикл задач → итоговые state/report. Пустой не-dry-run прогон не создаёт
+     ветку/worktree и завершается как `completed` с кодом `0` и записью
+     `No tasks selected.` в `RUN_REPORT.md`.
    - Один цикл задачи: STOP-check (`<repo_root>/STOP`; `repo_root` из
      `git rev-parse --show-toplevel`, запуск из подкаталога проверяет тот же
      файл) → router (до 3 попыток при невалидном JSON; после исчерпания —
@@ -307,16 +335,20 @@ infrastructure`, интерфейсов и реестров нет. `gates.py` �
    - Необработанное внутреннее исключение: откатить незакоммиченную задачу,
      записать `failed` и ошибку в state/report, вернуть код `4`; частичный
      коммит не допускается.
-   - `status` (FR-039): только чтение `state.json`, вывод человекочитаемой
-     сводки или JSON (`--json`), без побочных эффектов; отсутствующий или
-     повреждённый state — код `2`.
+   - `status` (FR-039): определяет `repo_root` через
+     `git rev-parse --show-toplevel`, разрешает относительный `--state-dir` от
+     него так же, как `run`, только читает `state.json`, выводит
+     человекочитаемую сводку или JSON (`--json`), без побочных эффектов;
+     отсутствующий или повреждённый state — код `2`.
    - `retry-rejected` (FR-040): читает `rejected.json`, выбирает указанные
      `--task` ID (или все уникальные ID из очереди), оставляет только всё ещё
      `- [ ]` в `tasks.md`, запускает для них новый прогон `mode:
      "retry-rejected"` с нулевыми счётчиками, глобальными лимитами и новым
-     worktree; история `rejected.json` не удаляется и только дополняется.
-     Явно указанная отсутствующая/уже `[x]` задача — ошибка входа; `--dry-run`
-     ничего не пишет.
+     worktree только при наличии выбранных задач; история `rejected.json` не
+     удаляется и только дополняется. Пустая очередь финализируется как
+     `completed` с кодом `0`, state/report и записью `No tasks selected.`, без
+     ветки/worktree. Явно указанная отсутствующая/уже `[x]` задача — ошибка
+     входа; `--dry-run` ничего не пишет.
 
 8. **Обязательные тесты**
    - `test_spec_bridge.py`: парсинг `- [ ]`/`- [x]`, ID и порядок, неизменность
@@ -359,6 +391,11 @@ infrastructure`, интерфейсов и реестров нет. `gates.py` �
      `unapproved_dependency` fail/pass, `audio_domain_violation` (fail/pass при
      `enabled: true`, skip/pass при `enabled: false`) и внутреннего исключения с
      кодом `4`.
+
+   - `test_regressions.py`: абсолютные пути в state/report/`status --json`,
+     read-only нормализация legacy state v1, отклонение пустых путей и замена
+     legacy state следующим прогоном, фактические отметки всех 36 задач и совместимость с `parse_tasks`, единый
+     путь worktree в research/README, жёсткий лимит 800 и цель 500 строк.
 
 9. **Проверка и приёмка**
    - `python -m unittest discover -s tests -v` — все тесты зелёные.

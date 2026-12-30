@@ -183,11 +183,11 @@ router невалидным: ошибка парсинга/валидации �
 | `updated_at` | string | ISO 8601 UTC |
 | `finished_at` | string \| null | ISO 8601 UTC или `null` |
 | `repo_root` | string | Абсолютный путь основного репозитория |
-| `worktree_path` | string | Абсолютный путь worktree прогона |
-| `branch` | string | Имя ветки прогона |
-| `tasks_path` | string | Путь к `tasks.md` (в основном репозитории) |
-| `config_path` | string | Путь к `config.json` |
-| `constitution_path` | string | Путь к `constitution.md` |
+| `worktree_path` | string | Абсолютный путь worktree прогона; для пустого прогона — зарезервированный путь без создания worktree |
+| `branch` | string | Имя ветки прогона; для пустого прогона — зарезервированное имя без создания ветки |
+| `tasks_path` | string | Нормализованный абсолютный путь к `tasks.md` (в основном репозитории) |
+| `config_path` | string | Нормализованный абсолютный путь к `config.json` |
+| `constitution_path` | string | Нормализованный абсолютный путь к `constitution.md` |
 | `stop_file` | string | Абсолютный канонический путь `<repo_root>/STOP`; тот же файл проверяется при запуске из подкаталога |
 | `run_options` | object | `{ "max_tasks": int \| null, "timeout_seconds": int, "max_again": int, "max_denied": int }`; глобальные лимиты заданы до старта прогона |
 | `current_task_id` | string \| null | ID задачи в работе |
@@ -197,7 +197,13 @@ router невалидным: ошибка парсинга/валидации �
 
 Дополнительные поля запрещены. `state.json` перезаписывается атомарно после
 каждого перехода; существующий файл перед новым прогоном валидируется, при
-повреждении запуск останавливается без перезаписи.
+повреждении запуск останавливается без перезаписи. Относительные
+`tasks_path`/`config_path`/`constitution_path` из старого state v1 при чтении
+разрешаются от `repo_root` в памяти без перезаписи источника; новые записи всегда
+содержат абсолютные пути. Пустой не-dry-run прогон
+имеет `status: "completed"`, `exit_code: 0`, `current_task_id: null` и пустой
+`tasks`; зарезервированные `worktree_path`/`branch` не означают создание
+worktree или ветки.
 
 ## 7. RejectedEntry (`rejected.json`)
 
@@ -276,6 +282,6 @@ running
 3. Сводка: обработано, одобрено, отклонено, финализировано как отклонённые,
    ошибок, осталось `- [ ]`.
 4. Таблица задач: ID, статус, `again_count`, `denied_count`, коммит, последняя
-   причина.
+   причина; для пустого прогона — явная строка `No tasks selected.`.
 5. Ссылки на записи `rejected.json` (task_id + timestamp + reason).
 6. Пути к worktree, ветке и state-файлам (без секретов).

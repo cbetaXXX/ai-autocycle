@@ -31,9 +31,9 @@ def valid_state():
         "repo_root": str(Path("/repo").resolve()),
         "worktree_path": str(Path("/repo-worktree").resolve()),
         "branch": "speckit-orchestrator/test",
-        "tasks_path": "tasks.md",
-        "config_path": "config.json",
-        "constitution_path": ".specify/memory/constitution.md",
+        "tasks_path": str(Path("/repo/tasks.md").resolve()),
+        "config_path": str(Path("/repo/config.json").resolve()),
+        "constitution_path": str(Path("/repo/.specify/memory/constitution.md").resolve()),
         "stop_file": str(Path("/repo/STOP").resolve()),
         "run_options": {
             "max_tasks": 2,
