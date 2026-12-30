@@ -60,6 +60,22 @@ class ParseTasksTests(SpecBridgeTestCase):
         with self.assertRaises(FileNotFoundError):
             parse_tasks(self.root / "missing.md")
 
+    def test_rejects_duplicate_task_ids(self):
+        path = self.write_text(
+            "tasks.md",
+            "- [ ] T001 First task\n- [x] T002 Done\n- [ ] T001 Duplicate\n",
+        )
+
+        with self.assertRaisesRegex(ValueError, r"Duplicate task ID.*T001"):
+            parse_tasks(path)
+
+    def test_rejects_empty_and_whitespace_only_titles(self):
+        for content in ("- [ ]\n", "- [ ]   \n", "- [x]\t\n"):
+            with self.subTest(content=content):
+                path = self.write_text("tasks.md", content)
+                with self.assertRaisesRegex(ValueError, r"title is empty.*line 1"):
+                    parse_tasks(path)
+
 
 class MarkTaskDoneTests(SpecBridgeTestCase):
     def test_changes_only_target_marker_and_preserves_lf(self):

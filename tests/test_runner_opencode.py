@@ -47,6 +47,28 @@ class RunProcessTests(unittest.TestCase):
         self.assertIs(popen.call_args.kwargs["env"], environment)
         self.assertFalse(popen.call_args.kwargs["shell"])
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        self.assertNotIn("stdin", popen.call_args.kwargs)
+        process.communicate.assert_called_once_with(timeout=5)
+
+    def test_text_input_is_piped_to_stdin(self):
+        process = Mock()
+        process.communicate.return_value = ("stdout", "stderr")
+        process.returncode = 0
+
+        with (
+            patch.object(runner.os, "name", "posix"),
+            patch.object(runner.subprocess, "Popen", return_value=process) as popen,
+            patch.object(runner.time, "monotonic", side_effect=[10.0, 10.25]),
+        ):
+            result = runner.run_process(
+                ["tool"], "/worktree", 5, input_text="prompt from stdin"
+            )
+
+        self.assertEqual(result.stdout, "stdout")
+        self.assertIs(popen.call_args.kwargs["stdin"], runner.subprocess.PIPE)
+        process.communicate.assert_called_once_with(
+            input="prompt from stdin", timeout=5
+        )
 
     def test_nonzero_exit_is_returned_without_raising(self):
         process = Mock()
@@ -118,7 +140,7 @@ class RunProcessTests(unittest.TestCase):
 
 
 class RunOpenCodeTests(unittest.TestCase):
-    def test_builds_exact_argv_and_forwards_cwd_timeout_and_env(self):
+    def test_builds_argv_without_prompt_and_forwards_prompt_via_stdin(self):
         expected = process_result(stdout="response")
         environment = {"SECRET_TOKEN": "not-logged"}
 
@@ -141,15 +163,32 @@ class RunOpenCodeTests(unittest.TestCase):
                 "--auto",
                 "--model",
                 "model-id",
-                "prompt",
             ],
             "/worktree",
             30,
             env=environment,
+            input_text="prompt",
         )
         self.assertNotIn("shell", run.call_args.kwargs)
         sleep.assert_not_called()
         print_.assert_not_called()
+
+    def test_prompt_longer_than_windows_argument_limit_uses_stdin(self):
+        prompt = "x" * 40000
+        expected = process_result(stdout="response")
+
+        with (
+            patch.object(runner, "run_process", return_value=expected) as run,
+            patch.object(runner.time, "sleep"),
+        ):
+            result = runner.run_opencode("opencode", "model", prompt, ".", 30)
+
+        self.assertIs(result, expected)
+        self.assertGreater(len(prompt), 32767)
+        argv = run.call_args.args[0]
+        self.assertFalse(any(argument == prompt for argument in argv))
+        self.assertLess(sum(len(argument) for argument in argv), 32767)
+        self.assertEqual(run.call_args.kwargs["input_text"], prompt)
 
     def test_rate_limit_succeeds_on_second_attempt_and_honors_retry_after(self):
         limited = process_result(

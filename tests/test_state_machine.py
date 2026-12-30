@@ -561,6 +561,29 @@ class StateMachineTests(unittest.TestCase):
         self.assertIsNone(self.state)
         self.assertFalse(self.state_dir.exists())
 
+    def test_t032_invalid_task_ids_and_titles_return_two_without_side_effects(self):
+        cases = (
+            ("- [ ] T001 First\n- [ ] T001 Duplicate\n", "Duplicate task ID"),
+            ("- [ ]   \n", "title is empty"),
+        )
+        for content, expected_error in cases:
+            with self.subTest(expected_error=expected_error):
+                case = self.isolated_case()
+                case.tasks.write_text(content, encoding="utf-8")
+                worktrees = run_git(case.repo, "worktree", "list", "--porcelain").stdout
+                code, stdout, stderr = case.start()
+                self.assertEqual((code, stdout), (2, ""))
+                self.assertIn(expected_error, stderr)
+                case.create.assert_not_called()
+                case.runner.assert_not_called()
+                self.assertIsNone(case.state)
+                self.assertFalse(case.state_dir.exists())
+                self.assertEqual(case.tasks.read_text(encoding="utf-8"), content)
+                self.assertEqual(
+                    run_git(case.repo, "worktree", "list", "--porcelain").stdout,
+                    worktrees,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
